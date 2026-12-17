@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InvestSim — Cotações Reais + Pagamento Asaas</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; padding: 24px; }
+  .container { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  .sub { color: #94a3b8; font-size: .9rem; margin-bottom: 24px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #1e293b; border-radius: 12px; padding: 20px; border: 1px solid #334155; }
+  .card h2 { font-size: 1rem; color: #94a3b8; margin-bottom: 12px; font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
+  .balance { font-size: 2rem; font-weight: 700; color: #22c55e; }
+  .balance small { font-size: .9rem; color: #94a3b8; font-weight: 400; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #334155; }
+  th { color: #94a3b8; font-weight: 500; font-size: .8rem; text-transform: uppercase; }
+  .up { color: #22c55e; } .down { color: #ef4444; }
+  .btn { background: #3b82f6; color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: .85rem; }
+  .btn:hover { background: #2563eb; }
+  .btn-green { background: #22c55e; } .btn-green:hover { background: #16a34a; }
+  .btn-red { background: #ef4444; } .btn-red:hover { background: #dc2626; }
+  input { background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: 10px; border-radius: 8px; width: 100%; font-size: .9rem; }
+  label { display: block; font-size: .8rem; color: #94a3b8; margin: 12px 0 4px; }
+  .row { display: flex; gap: 8px; align-items: end; }
+  .row > * { flex: 1; }
+  .msg { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: .85rem; }
+  .msg-ok { background: #052e16; color: #86efac; border: 1px solid #166534; }
+  .msg-err { background: #450a0a; color: #fca5a5; border: 1px solid #991b1b; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: .7rem; background: #334155; color: #94a3b8; }
+  .badge-real { background: #052e16; color: #86efac; }
+  .pix-box { background: #fff; padding: 12px; border-radius: 8px; text-align: center; margin-top: 12px; }
+  .pix-box img { max-width: 220px; }
+  .pix-code { font-size: .75rem; word-break: break-all; background: #0f172a; padding: 10px; border-radius: 6px; margin-top: 10px; color: #e2e8f0; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📈 InvestSim</h1>
+  <p class="sub">Cotações reais via brapi.dev · Pagamento Pix via Asaas · Atualização automática em tempo real</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Saldo disponível <span class="badge" id="connBadge">conectando...</span></h2>
+      <div class="balance" id="balance">R$ 0,00</div>
+      <div style="margin-top:16px">
+        <label>Valor do depósito Pix (R$)</label>
+        <div class="row">
+          <input type="number" id="depositAmount" value="50" min="5" step="5">
+          <button class="btn btn-green" onclick="doDeposit()">Gerar Pix</button>
+        </div>
+        <div id="depositMsg"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Cotações <span class="badge badge-real">ao vivo</span></h2>
+      <table>
+        <thead><tr><th>Ativo</th><th>Preço</th><th>Variação</th><th></th></tr></thead>
+        <tbody id="quotesBody"><tr><td colspan="4" style="color:#94a3b8">Carregando...</td></tr></tbody>
+      </table>
+      <button class="btn" style="margin-top:12px;width:100%" onclick="loadQuotes()">Atualizar cotações</button>
+    </div>
+  </div>
+
+  <div class="card" id="pixCard" style="margin-top:16px;display:none">
+    <h2>Pagamento Pix (Asaas) <span class="badge">aguardando pagamento...</span></h2>
+    <div id="pixContent"></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Minha carteira</h2>
+    <table>
+      <thead><tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Atual</th><th>Total</th><th>Lucro/Prejuízo</th><th></th></tr></thead>
+      <tbody id="positionsBody"><tr><td colspan="7" style="color:#94a3b8">Nenhuma posição aberta.</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Histórico de operações</h2>
+    <table>
+      <thead><tr><th>Data</th><th>Tipo</th><th>Ativo</th><th>Qtd</th><th>Preço</th><th>Total</th></tr></thead>
+      <tbody id="historyBody"><tr><td colspan="6" style="color:#94a3b8">Sem operações ainda.</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const LS_USER = 'investsim_user_id';
+let userId = localStorage.getItem(LS_USER);
+if (!userId) {
+  userId = 'user_' + Math.random().toString(36).slice(2, 10);
+  localStorage.setItem(LS_USER, userId);
+}
+
+let state = { balance: 0, positions: {}, history: [] };
+let quotesCache = [];
+
+function fmt(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderAll() {
+  document.getElementById('balance').textContent = `R$ ${fmt(state.balance)}`;
+  renderPositions();
+  renderHistory();
+}
+
+function renderPositions() {
+  const tbody = document.getElementById('positionsBody');
+  const entries = Object.entries(state.positions || {});
+  if (!entries.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="color:#94a3b8">Nenhuma posição aberta.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = entries.map(([sym, pos]) => {
+    const q = quotesCache.find(x => x.symbol === sym);
+    const cur = q?.price ?? pos.avgPrice;
+    const val = pos.qty * cur;
+    const pl = (cur - pos.avgPrice) * pos.qty;
+    const cls = pl >= 0 ? 'up' : 'down';
+    return `<tr>
+      <td><strong>${sym}</strong></td>
+      <td>${pos.qty}</td>
+      <td>R$ ${fmt(pos.avgPrice)}</td>
+      <td>R$ ${fmt(cur)}</td>
+      <td>R$ ${fmt(val)}</td>
+      <td class="${cls}">${pl >= 0 ? '+' : ''}R$ ${fmt(pl)}</td>
+      <td><button class="btn btn-red" onclick="trade('${sym}','SELL')">Vender</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderHistory() {
+  const tbody = document.getElementById('historyBody');
+  const hist = state.history || [];
+  if (!hist.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="color:#94a3b8">Sem operações ainda.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = hist.map(h => `<tr>
+    <td>${h.date}</td>
+    <td class="${h.side === 'BUY' ? 'up' : 'down'}">${h.side === 'BUY' ? 'COMPRA' : 'VENDA'}</td>
+    <td><strong>${h.symbol}</strong></td>
+    <td>${h.qty}</td>
+    <td>R$ ${fmt(h.price)}</td>
+    <td>R$ ${fmt(h.total)}</td>
+  </tr>`).join('');
+}
+
+async function loadQuotes() {
+  const tbody = document.getElementById('quotesBody');
+  try {
+    const r = await fetch('/api/quotes/PETR4,VALE3,MGLU3,ITUB4');
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Erro ao buscar cotações');
+    quotesCache = data.quotes || [];
+    tbody.innerHTML = quotesCache.map(q => {
+      const chg = q.changePercent ?? 0;
+      const cls = chg >= 0 ? 'up' : 'down';
+      const sign = chg >= 0 ? '+' : '';
+      return `<tr>
+        <td><strong>${q.symbol}</strong><br><span style="font-size:.75rem;color:#94a3b8">${q.name}</span></td>
+        <td>R$ ${fmt(q.price)}</td>
+        <td class="${cls}">${sign}${chg.toFixed(2)}%</td>
+        <td><button class="btn" onclick="trade('${q.symbol}','BUY')">Comprar</button></td>
+      </tr>`;
+    }).join('');
+    renderPositions();
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="4" style="color:#ef4444">Erro: ${e.message}</td></tr>`;
+  }
+}
+
+async function trade(symbol, side) {
+  const q = quotesCache.find(x => x.symbol === symbol);
+  if (!q || !q.price) return alert('Cotação indisponível');
+  const label = side === 'BUY' ? 'comprar' : 'vender';
+  const qty = prompt(`Quantas ações de ${symbol} deseja ${label}? (Preço: R$ ${fmt(q.price)})`, '1');
+  if (!qty) return;
+  const r = await fetch('/api/trade', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, symbol, side, qty: Number(qty), price: q.price }),
+  });
+  const data = await r.json();
+  if (!r.ok) return alert(data.error || 'Erro na operação');
+  state = data;
+  renderAll();
+}
+
+async function doDeposit() {
+  const amount = parseFloat(document.getElementById('depositAmount').value);
+  const msg = document.getElementById('depositMsg');
+  if (!amount || amount < 5) {
+    msg.innerHTML = '<div class="msg msg-err">Valor mínimo R$ 5,00</div>';
+    return;
+  }
+  msg.innerHTML = '<div class="msg">Gerando cobrança...</div>';
+  try {
+    const r = await fetch('/api/deposit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId,
+        amount,
+        name: 'Usuário Teste',
+        cpfCnpj: '24971563792',
+        email: 'teste@exemplo.com',
+      }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Erro');
+    if (data.mode === 'simulated') {
+      msg.innerHTML = `<div class="msg msg-ok">✅ ${data.message} (+R$ ${fmt(amount)})</div>`;
+    } else {
+      msg.innerHTML = '<div class="msg msg-ok">Pix gerado! Assim que você pagar, o saldo cai na tela automaticamente.</div>';
+      document.getElementById('pixCard').style.display = 'block';
+      document.getElementById('pixContent').innerHTML = `
+        <div class="pix-box"><img src="data:image/png;base64,${data.pixQrCode}" alt="Pix QR"></div>
+        <div class="pix-code">${data.pixPayload || ''}</div>
+      `;
+    }
+  } catch (e) {
+    msg.innerHTML = `<div class="msg msg-err">❌ ${e.message}</div>`;
+  }
+}
+
+function connectRealtime() {
+  const badge = document.getElementById('connBadge');
+  const es = new EventSource(`/api/stream/${userId}`);
+  es.onopen = () => {
+    badge.textContent = 'ao vivo';
+    badge.className = 'badge badge-real';
+  };
+  es.addEventListener('balance', (e) => {
+    state = JSON.parse(e.data);
+    renderAll();
+  });
+  es.addEventListener('payment_confirmed', (e) => {
+    const data = JSON.parse(e.data);
+    if (data.user) state = data.user;
+    else state.balance = data.balance;
+    renderAll();
+    document.getElementById('pixCard').style.display = 'none';
+    document.getElementById('depositMsg').innerHTML =
+      `<div class="msg msg-ok">✅ Pix de R$ ${fmt(data.amount)} confirmado automaticamente!</div>`;
+  });
+  es.onerror = () => {
+    badge.textContent = 'reconectando...';
+    badge.className = 'badge';
+  };
+}
+
+loadQuotes();
+connectRealtime();
+setInterval(loadQuotes, 60000);
+</script>
+</body>
+</html>
